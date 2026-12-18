@@ -1,6 +1,6 @@
 # WSL-Setup – Design
 
-Persönliches, wiederholbares Dev-Setup für Ubuntu unter WSL.
+Persönliches, wiederholbares Setup für Windows + Ubuntu unter WSL.
 
 ## Ziele
 

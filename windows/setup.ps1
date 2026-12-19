@@ -155,8 +155,10 @@ function Install-OhMyPoshConfig {
 
 # Always runs under PowerShell 7 (its ConvertFrom-Json tolerates comments and
 # returns ordered hashtables with -AsHashtable).
+# Outputs 'ok', or 'missing' if the WSL profile for $Distro is not in the
+# settings yet (Windows Terminal adds it on its next start).
 $TerminalMerge = {
-    param([string]$Path)
+    param([string]$Path, [string]$Distro)
     $ErrorActionPreference = 'Stop'
     $wanted = [ordered]@{
         colorScheme = 'Dimidium'
@@ -186,8 +188,21 @@ $TerminalMerge = {
             $defaults[$key] = $wanted[$key]
         }
     }
+    # Start the WSL profile in the Linux home directory. Only existing entries
+    # are changed: a profile without the GUID Windows Terminal generates would
+    # show up as a second Ubuntu profile.
+    $found = $false
+    if ($profiles.Contains('list')) {
+        foreach ($p in $profiles['list']) {
+            if ($p['source'] -eq 'Microsoft.WSL' -and $p['name'] -eq $Distro) {
+                $p['startingDirectory'] = '~'
+                $found = $true
+            }
+        }
+    }
     $json = $settings | ConvertTo-Json -Depth 32
     [IO.File]::WriteAllText($Path, $json, [Text.UTF8Encoding]::new($false))
+    if ($found) { 'ok' } else { 'missing' }
 }
 
 function Get-TerminalSettingsPath {
@@ -197,12 +212,15 @@ function Get-TerminalSettingsPath {
 function Set-TerminalDefaults {
     param([Parameter(Mandatory)][string]$Path)
     if ($PSVersionTable.PSVersion.Major -ge 7) {
-        & $TerminalMerge $Path
+        $result = & $TerminalMerge $Path $Distro
     } else {
-        pwsh -NoProfile -Command $TerminalMerge -args $Path
+        $result = pwsh -NoProfile -Command $TerminalMerge -args $Path, $Distro
         if ($LASTEXITCODE -ne 0) { throw "Could not apply Windows Terminal settings" }
     }
     Write-Ok "Windows Terminal configured ($Path, backup next to it)"
+    if (@($result)[-1] -eq 'missing') {
+        Write-Warn "No $Distro profile in Windows Terminal yet, so its start directory (~) was not set. Open Windows Terminal once, then run this script again."
+    }
 }
 
 function Get-WslDistros {

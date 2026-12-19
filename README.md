@@ -15,7 +15,7 @@ The script
 
 1. installs via winget: PowerShell 7, VS Code, Oh My Posh, Windows Terminal,
 2. installs the Meslo Nerd Font and sets up Oh My Posh in the PowerShell 7 profile with the theme from `themes/`,
-3. sets font, color scheme, cursor and transparency in Windows Terminal (a backup of `settings.json` is kept next to it),
+3. sets font, color scheme, cursor and transparency in Windows Terminal and makes the Ubuntu profile start in `~` (a backup of `settings.json` is kept next to it; on a fresh install, open Windows Terminal once and run the script again for the start directory),
 4. installs WSL + Ubuntu (asks for a Linux user name and password; if a reboot is needed, restart and run it again) and restarts WSL once after a fresh install,
 5. clones this repo to `~/repos/wsl-setup` inside Ubuntu and starts the Linux setup.
 

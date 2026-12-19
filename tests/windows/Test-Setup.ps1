@@ -70,10 +70,12 @@ Assert ($LASTEXITCODE -eq 0) 'parses in 5.1: parse error'
 # merge from 5.1 (hand-off to pwsh)
 $dir = New-TempDir
 $path = Join-Path $dir 'settings.json'
+'{ "profiles": { "list": [ { "name": "Ubuntu", "source": "Microsoft.WSL" } ] } }' | Set-Content -Path $path -Encoding utf8
 $setup = (Resolve-Path $SetupPath).ProviderPath
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:WSL_SETUP_NO_MAIN='1'; . '$setup'; Set-TerminalDefaults -Path '$path'" | Out-Null
 Assert ($LASTEXITCODE -eq 0) 'merge from 5.1: exit code'
 Assert ((Test-Path $path) -and ((Get-Content -Raw $path | ConvertFrom-Json).profiles.defaults.opacity -eq 22)) 'merge from 5.1: values missing'
+Assert (((Get-Content -Raw $path | ConvertFrom-Json).profiles.list[0].startingDirectory) -eq '~') 'merge from 5.1: Ubuntu start dir not set'
 
 # native stderr under 5.1 (Invoke-Quiet)
 $setup = (Resolve-Path $SetupPath).ProviderPath
@@ -165,6 +167,36 @@ $r = powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:WSL_SETUP
 $c = Get-Content -Raw $prof
 Assert ($LASTEXITCODE -eq 0) "profile block from 5.1: exit code ($r)"
 Assert (([regex]::Matches($c, 'wsl-setup:ohmyposh >>>')).Count -eq 1 -and $c -match 'Write-Host mine' -and $c -match 'oh-my-posh init pwsh') "profile block from 5.1: wrong content: $c"
+
+# Ubuntu profile gets startingDirectory ~, other profiles untouched
+$dir = New-TempDir
+$path = Join-Path $dir 'settings.json'
+@'
+{
+    "profiles": {
+        "list": [
+            { "guid": "{574e775e-4f2a-5b96-ac1e-a2962a402336}", "name": "PowerShell", "source": "Windows.Terminal.PowershellCore" },
+            { "guid": "{37e82b7f-3205-5f3c-a1b1-8031345374c3}", "name": "Ubuntu", "source": "Microsoft.WSL" }
+        ]
+    }
+}
+'@ | Set-Content -Path $path -Encoding utf8
+Set-TerminalDefaults -Path $path 6>&1 | Out-Null
+$s = Get-Content -Raw $path | ConvertFrom-Json
+$ubuntu = $s.profiles.list | Where-Object { $_.name -eq 'Ubuntu' }
+$pwshProfile = $s.profiles.list | Where-Object { $_.name -eq 'PowerShell' }
+Assert ($ubuntu.startingDirectory -eq '~') 'ubuntu start dir: not set to ~'
+Assert ($null -eq $pwshProfile.startingDirectory) 'ubuntu start dir: other profile changed'
+Assert ($s.profiles.list.Count -eq 2) 'ubuntu start dir: profile count changed'
+
+# no Ubuntu profile yet -> nothing added, hint shown
+$dir = New-TempDir
+$path = Join-Path $dir 'settings.json'
+'{ "profiles": { "list": [ { "name": "PowerShell", "source": "Windows.Terminal.PowershellCore" } ] } }' | Set-Content -Path $path -Encoding utf8
+$out = Set-TerminalDefaults -Path $path 6>&1 | Out-String
+$s = Get-Content -Raw $path | ConvertFrom-Json
+Assert (@($s.profiles.list).Count -eq 1) 'ubuntu missing: profile added'
+Assert ($out -match 'Ubuntu profile') "ubuntu missing: no hint ($out)"
 
 if ($script:Failures -gt 0) { Write-Host "Test-Setup: $($script:Failures) failure(s)" -ForegroundColor Red; exit 1 }
 Write-Host 'Test-Setup: OK'

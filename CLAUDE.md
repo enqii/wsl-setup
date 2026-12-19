@@ -10,7 +10,7 @@ Personal, idempotent setup for Windows + Ubuntu on WSL. Two independent entry po
 ```bash
 NO_COLOR=1 WSLENV=NO_COLOR bash tests/run.sh   # everything: bash tests, Windows tests via pwsh.exe, shellcheck
 bash tests/test_modules.sh                     # one test file (each file runs all its test_* functions)
-shellcheck -x setup.sh lib/*.sh modules/*.sh tests/*.sh
+shellcheck -x setup.sh lib/*.sh modules/*.sh claude/*.sh tests/*.sh
 pwsh.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w tests/windows/Test-Setup.ps1)"
 ./setup.sh node uv                             # run selected modules for real (name = file name without NN- and .sh)
 ```
@@ -42,7 +42,7 @@ Test hooks: `BASHRC` overrides the bashrc path, `WSL_SETUP_MODULES_DIR` the modu
 ## Shared assets
 
 - `themes/hunk.omp.json`: upstream Oh My Posh `hunk` with a space after `{{.Icon}}` (wide Nerd Font icons were clipped). Linux copies it from the repo; Windows **downloads it from GitHub `main`**, so Windows only sees changes after they are pushed.
-- `claude/statusline.json`: Claude Code status line; `modules/70-claude.sh` merges only the `statusLine` key into `~/.claude/settings.json`. The status line needs `jq` at runtime.
+- `claude/statusline.sh`: Claude Code status line (bash, needs `jq` at runtime). `modules/70-claude.sh` copies it to `~/.claude/statusline.sh` and sets only the `statusLine` key in `~/.claude/settings.json` to that path. Claude Code runs the command with `/bin/sh` (dash), so bash code must stay in the script, never inline in the setting.
 
 ## Repo conventions
 

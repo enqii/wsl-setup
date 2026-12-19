@@ -166,8 +166,46 @@ test_claude_creates_settings_with_statusline() {
   new_env
   local home; home="$(mktemp -d)"
   HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
-  python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); r=json.load(open(sys.argv[2])); sys.exit(0 if s["statusLine"]==r else 1)' \
-    "$home/.claude/settings.json" "$ROOT/claude/statusline.json" || fail "${FUNCNAME[0]}" "statusLine missing or different"
+  python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s["statusLine"]=={"type": "command", "command": sys.argv[2]} else 1)' \
+    "$home/.claude/settings.json" "$home/.claude/statusline.sh" || fail "${FUNCNAME[0]}" "statusLine missing or different: $(cat "$home/.claude/settings.json")"
+  cmp -s "$home/.claude/statusline.sh" "$ROOT/claude/statusline.sh" || fail "${FUNCNAME[0]}" "script not copied"
+  [[ -x $home/.claude/statusline.sh ]] || fail "${FUNCNAME[0]}" "script not executable"
+}
+
+# Claude Code runs the statusLine command with /bin/sh (dash on Ubuntu).
+test_claude_statusline_runs_under_sh() {
+  new_env
+  local home cmd out; home="$(mktemp -d)"
+  HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
+  cmd=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["statusLine"]["command"])' "$home/.claude/settings.json")
+  out=$(echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":42},"rate_limits":{"five_hour":{"used_percentage":10},"seven_day":{"used_percentage":90}}}' \
+    | sh -c "$cmd" 2>&1) || fail "${FUNCNAME[0]}" "command failed under sh: $out"
+  [[ $out == *Opus* && $out == *"▰▰▰▰▱▱▱▱▱▱ 42%"* && $out == *"10%"* && $out == *"90%"* ]] \
+    || fail "${FUNCNAME[0]}" "unexpected output: $out"
+}
+
+test_claude_statusline_handles_empty_input() {
+  local out
+  out=$(echo '{}' | sh -c "$ROOT/claude/statusline.sh" 2>&1) || fail "${FUNCNAME[0]}" "failed: $out"
+  [[ $out == *'?'* && $out != *ctx* ]] || fail "${FUNCNAME[0]}" "unexpected output: $out"
+}
+
+test_claude_replaces_old_script() {
+  new_env
+  local home; home="$(mktemp -d)"
+  mkdir -p "$home/.claude" && echo 'echo old' > "$home/.claude/statusline.sh"
+  HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
+  cmp -s "$home/.claude/statusline.sh" "$ROOT/claude/statusline.sh" || fail "${FUNCNAME[0]}" "old script not replaced"
+}
+
+test_claude_replaces_old_inline_command() {
+  new_env
+  local home; home="$(mktemp -d)"
+  mkdir -p "$home/.claude"
+  echo '{"statusLine": {"type": "command", "command": "input=$(cat); echo inline"}, "theme": "auto"}' > "$home/.claude/settings.json"
+  HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
+  python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s["statusLine"]["command"]==sys.argv[2] and s["theme"]=="auto" else 1)' \
+    "$home/.claude/settings.json" "$home/.claude/statusline.sh" || fail "${FUNCNAME[0]}" "inline command not replaced: $(cat "$home/.claude/settings.json")"
 }
 
 test_claude_keeps_other_settings_and_backs_up() {

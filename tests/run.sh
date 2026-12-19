@@ -17,7 +17,7 @@ else
 fi
 
 if command -v shellcheck >/dev/null 2>&1; then
-  files=(setup.sh lib/*.sh modules/*.sh tests/*.sh)
+  files=(setup.sh lib/*.sh modules/*.sh claude/*.sh tests/*.sh)
   existing=()
   for f in "${files[@]}"; do [[ -f $f ]] && existing+=("$f"); done
   if shellcheck -x "${existing[@]}"; then echo "shellcheck: OK"; else status=1; fi

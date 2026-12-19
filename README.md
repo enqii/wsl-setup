@@ -35,7 +35,7 @@ Single modules: `./setup.sh node uv`
 | `uv` | uv (Python) |
 | `ohmyposh` | Oh My Posh with the `hunk` theme from `themes/` |
 | `ai-cli` | Claude Code, Codex |
-| `claude` | Claude Code status line from `claude/statusline.json` (only the `statusLine` key in `~/.claude/settings.json` is changed; backup next to it) |
+| `claude` | Claude Code status line: copies `claude/statusline.sh` to `~/.claude/statusline.sh` and points `statusLine` in `~/.claude/settings.json` to it (only that key is changed; backup next to it) |
 
 Afterwards: open a new shell and run `gh auth login` once.
 

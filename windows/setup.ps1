@@ -127,10 +127,11 @@ function Get-WslDistros {
     @($out | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
 }
 
+# Returns 'Present', 'Installed' or 'RebootRequired'.
 function Install-Ubuntu {
     if ((Get-WslDistros) -contains $Distro) {
         Write-Ok "WSL distro $Distro already present - skipped"
-        return $true
+        return 'Present'
     }
     Write-Step "Installing WSL + $Distro"
     Write-Host '    Ubuntu will ask for a Linux user name and password.'
@@ -142,9 +143,17 @@ function Install-Ubuntu {
     }
     if ((Get-WslDistros) -notcontains $Distro) {
         Write-Warn 'WSL probably needs a reboot. Please restart and run this script again.'
-        return $false
+        return 'RebootRequired'
     }
-    return $true
+    return 'Installed'
+}
+
+# The first start after a fresh install can leave systemd in a bad state
+# ("Failed to start the systemd user session"); a WSL restart clears it.
+function Restart-Wsl {
+    Write-Step 'Restarting WSL once after the fresh install'
+    wsl.exe --shutdown
+    if ($LASTEXITCODE -ne 0) { throw "wsl --shutdown failed (exit $LASTEXITCODE)" }
 }
 
 function Invoke-LinuxSetup {
@@ -168,7 +177,9 @@ function Invoke-Main {
     Install-Packages
     Install-NerdFont
     Set-TerminalDefaults -Path (Get-TerminalSettingsPath)
-    if (-not (Install-Ubuntu)) { return }
+    $ubuntu = Install-Ubuntu
+    if ($ubuntu -eq 'RebootRequired') { return }
+    if ($ubuntu -eq 'Installed') { Restart-Wsl }
     Invoke-LinuxSetup
     Write-Ok 'Done. Restart Windows Terminal so the font and prompt take effect.'
 }

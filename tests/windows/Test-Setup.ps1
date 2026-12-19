@@ -89,9 +89,28 @@ $threw = $false
 try { Install-Ubuntu | Out-Null } catch { $threw = $_.Exception.Message -match 'failed' }
 Assert $threw 'wsl install failure: no error reported'
 
-# wsl install success without distro -> reboot needed ($false)
+# wsl install success without distro -> reboot needed
 function wsl.exe { $global:LASTEXITCODE = 0 }
-Assert ((Install-Ubuntu) -eq $false) 'wsl install reboot: not detected as reboot'
+Assert ((Install-Ubuntu) -eq 'RebootRequired') 'wsl install reboot: not detected as reboot'
+
+# distro already present
+function wsl.exe { $global:LASTEXITCODE = 0; if ($args -contains '-l') { 'Ubuntu' } }
+Assert ((Install-Ubuntu) -eq 'Present') 'wsl present: not detected'
+
+# fresh install succeeds -> Installed
+$script:FakeInstalled = $false
+function wsl.exe {
+    $global:LASTEXITCODE = 0
+    if ($args -contains '--install') { $script:FakeInstalled = $true }
+    if ($args -contains '-l' -and $script:FakeInstalled) { 'Ubuntu' }
+}
+Assert ((Install-Ubuntu) -eq 'Installed') 'wsl fresh install: not detected'
+
+# Restart-Wsl shuts WSL down
+$script:WslCalls = @()
+function wsl.exe { $script:WslCalls += ($args -join ' '); $global:LASTEXITCODE = 0 }
+Restart-Wsl
+Assert ($script:WslCalls -contains '--shutdown') "restart wsl: no --shutdown call ($($script:WslCalls -join '; '))"
 Remove-Item function:wsl.exe
 
 if ($script:Failures -gt 0) { Write-Host "Test-Setup: $($script:Failures) failure(s)" -ForegroundColor Red; exit 1 }

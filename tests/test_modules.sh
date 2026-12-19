@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Tests für Module mit Stubs statt echter Installer.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+FAILURES=0
+fail() { echo "FAIL: $1 – $2" >&2; FAILURES=$((FAILURES + 1)); }
+
+# Führt ein Modul in einer Subshell mit gestubbten Befehlen aus.
+# $1 Modul, $2 zusätzlicher Stub-Code. Ausgabe: stderr des Moduls.
+run_module() {
+  bash -c '
+    set -euo pipefail
+    source "$1/lib/common.sh"
+    curl() { echo "curl $*" >> "$CALLS"; }
+    eval "$3"
+    source "$1/modules/$2"
+  ' _ "$ROOT" "$1" "$2" 2>&1 || echo "MODUL-EXIT $?"
+}
+
+new_env() {
+  local d; d="$(mktemp -d)"
+  BASHRC="$d/bashrc"; CALLS="$d/calls"; export BASHRC CALLS
+  : > "$CALLS"
+}
+
+test_node_skips_unmanaged_fnm() {
+  new_env
+  # shellcheck disable=SC2016
+  printf '# fnm\neval "$(fnm env --shell bash)"\n' > "$BASHRC"
+  local before out
+  before=$(sha256sum < "$BASHRC")
+  out=$(run_module 30-node.sh 'have() { [[ $1 == fnm ]] || command -v "$1" >/dev/null; }; fnm() { [[ $1 == default ]] && return 0; [[ $1 == ls ]] && echo "* v22.0.0 default"; return 0; }')
+  [[ $(sha256sum < "$BASHRC") == "$before" ]] || fail "${FUNCNAME[0]}" ".bashrc verändert: $(cat "$BASHRC")"
+  [[ $out == *übersprungen* ]] || fail "${FUNCNAME[0]}" "keine Skip-Meldung: $out"
+}
+
+test_node_writes_block_when_no_fnm_config() {
+  new_env
+  : > "$BASHRC"
+  run_module 30-node.sh 'have() { [[ $1 == fnm ]] || command -v "$1" >/dev/null; }; fnm() { [[ $1 == ls ]] && echo "* v22.0.0 default"; return 0; }' >/dev/null
+  grep -qxF '# >>> wsl-setup:node >>>' "$BASHRC" || fail "${FUNCNAME[0]}" "Block fehlt"
+  grep -qF 'fnm env --use-on-cd --shell bash' "$BASHRC" || fail "${FUNCNAME[0]}" "fnm env fehlt"
+}
+
+test_node_keeps_existing_default() {
+  new_env
+  : > "$BASHRC"
+  local log; log="$(dirname "$BASHRC")/fnm"; : > "$log"
+  run_module 30-node.sh "have() { [[ \$1 == fnm ]] || command -v \"\$1\" >/dev/null; }; fnm() { echo \"\$*\" >> $log; [[ \$1 == ls ]] && echo '* v22.0.0 default'; return 0; }" >/dev/null
+  if grep -qE '^(install|default)' "$log"; then fail "${FUNCNAME[0]}" "Standard angefasst: $(cat "$log")"; fi
+}
+
+test_node_installs_lts_when_no_default() {
+  new_env
+  : > "$BASHRC"
+  local log; log="$(dirname "$BASHRC")/fnm"; : > "$log"
+  run_module 30-node.sh "have() { [[ \$1 == fnm ]] || command -v \"\$1\" >/dev/null; }; fnm() { echo \"\$*\" >> $log; [[ \$1 == ls ]] && echo '* system'; return 0; }" >/dev/null
+  grep -qx 'install --lts' "$log" || fail "${FUNCNAME[0]}" "keine LTS-Installation: $(cat "$log")"
+  grep -qx 'default lts-latest' "$log" || fail "${FUNCNAME[0]}" "kein Default: $(cat "$log")"
+}
+
+test_ohmyposh_block_and_idempotent() {
+  new_env
+  : > "$BASHRC"
+  local stubs='have() { [[ $1 == oh-my-posh ]] || command -v "$1" >/dev/null; }; HOME_THEME_DIR=$(mktemp -d); export XDG_CONFIG_HOME=$HOME_THEME_DIR; mkdir -p $XDG_CONFIG_HOME/oh-my-posh; touch $XDG_CONFIG_HOME/oh-my-posh/hunk.omp.json'
+  run_module 50-ohmyposh.sh "$stubs" >/dev/null
+  grep -qF 'oh-my-posh init bash --config' "$BASHRC" || fail "${FUNCNAME[0]}" "Init-Zeile fehlt"
+  local h; h=$(sha256sum < "$BASHRC")
+  run_module 50-ohmyposh.sh "$stubs" >/dev/null
+  [[ $(sha256sum < "$BASHRC") == "$h" ]] || fail "${FUNCNAME[0]}" "zweiter Lauf ändert .bashrc"
+  [[ ! -s $CALLS ]] || fail "${FUNCNAME[0]}" "unnötige Downloads: $(cat "$CALLS")"
+}
+
+for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done
+if [[ $FAILURES -gt 0 ]]; then echo "test_modules: $FAILURES Fehler" >&2; exit 1; fi
+echo "test_modules: OK"

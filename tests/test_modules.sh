@@ -97,6 +97,74 @@ test_git_skips_when_configured() {
   if grep -q ssh-keygen "$CALLS"; then fail "${FUNCNAME[0]}" "SSH key generated although one exists"; fi
 }
 
+# gh stub with sign-in state: signed in once "$GH_STATE" exists; logs to $CALLS.
+# GH_LOGIN_OK=0 makes "gh auth login" fail.
+gh_state_stubs='have() { [[ $1 == gh ]] || command -v "$1" >/dev/null; }
+ssh-keygen() { mkdir -p "$HOME/.ssh"; touch "$HOME/.ssh/id_ed25519" "$HOME/.ssh/id_ed25519.pub"; }
+gh() {
+  echo "gh $*" >> "$CALLS"
+  case "$1 $2" in
+    "auth status") [[ -f $GH_STATE ]] ;;
+    "auth login") [[ ${GH_LOGIN_OK:-1} == 1 ]] && touch "$GH_STATE" ;;
+    "auth setup-git") git config --global credential.https://github.com.helper "!gh auth git-credential" ;;
+    "api user") echo "123+octo@users.noreply.github.com" ;;
+    *) return 0 ;;
+  esac
+}'
+
+# new_git_env: fresh $CALLS and an empty home in HOME_DIR (not signed in).
+new_git_env() {
+  new_env
+  HOME_DIR="$(mktemp -d)"; GH_STATE="$HOME_DIR/gh-signed-in"; export HOME_DIR GH_STATE
+}
+
+# Runs 20-git.sh in HOME_DIR with gh_state_stubs; $1 = stdin. Output: stderr.
+run_git_module() {
+  printf '%s' "$1" | HOME="$HOME_DIR" GIT_CONFIG_GLOBAL="$HOME_DIR/gitconfig" run_module 20-git.sh "$gh_state_stubs"
+}
+
+test_git_signs_in_before_asking_email() {
+  new_git_env
+  local out; out=$(run_git_module $'Max\n\n')
+  grep -q '^gh auth login' "$CALLS" || fail "${FUNCNAME[0]}" "no gh auth login: $(cat "$CALLS")"
+  [[ "$(git config --file "$HOME_DIR/gitconfig" user.email)" == "123+octo@users.noreply.github.com" ]] \
+    || fail "${FUNCNAME[0]}" "noreply default not used: $out"
+}
+
+test_git_typed_email_overrides_noreply_default() {
+  new_git_env
+  run_git_module $'Max\nmax@example.org\n' >/dev/null
+  [[ "$(git config --file "$HOME_DIR/gitconfig" user.email)" == "max@example.org" ]] || fail "${FUNCNAME[0]}" "typed e-mail not used"
+}
+
+test_git_sets_up_gh_credentials() {
+  new_git_env
+  run_git_module $'Max\n\n' >/dev/null
+  grep -q '^gh auth setup-git' "$CALLS" || fail "${FUNCNAME[0]}" "setup-git not called: $(cat "$CALLS")"
+  : > "$CALLS"
+  local out; out=$(run_git_module '')
+  if grep -qE '^gh auth (login|setup-git)' "$CALLS"; then fail "${FUNCNAME[0]}" "second run signs in or sets up again: $(cat "$CALLS")"; fi
+  [[ $out == *"credentials – skipped"* ]] || fail "${FUNCNAME[0]}" "no skip message: $out"
+}
+
+test_git_continues_when_sign_in_fails() {
+  new_git_env
+  local out; out=$(GH_LOGIN_OK=0 run_git_module $'Max\nmax@example.org\n')
+  [[ $out != *MODUL-EXIT* ]] || fail "${FUNCNAME[0]}" "module failed: $out"
+  [[ $out == *"gh auth login"* ]] || fail "${FUNCNAME[0]}" "no hint to sign in later: $out"
+  if grep -qE '^gh (auth setup-git|api)' "$CALLS"; then fail "${FUNCNAME[0]}" "gh used although not signed in: $(cat "$CALLS")"; fi
+  [[ "$(git config --file "$HOME_DIR/gitconfig" user.email)" == "max@example.org" ]] || fail "${FUNCNAME[0]}" "e-mail not set"
+}
+
+test_git_warns_about_private_email_but_keeps_it() {
+  new_git_env
+  touch "$GH_STATE"
+  printf '[user]\n\tname = A\n\temail = a@example.org\n' > "$HOME_DIR/gitconfig"
+  local out; out=$(run_git_module '')
+  [[ "$(git config --file "$HOME_DIR/gitconfig" user.email)" == "a@example.org" ]] || fail "${FUNCNAME[0]}" "existing e-mail changed"
+  [[ $out == *"123+octo@users.noreply.github.com"* ]] || fail "${FUNCNAME[0]}" "no noreply hint: $out"
+}
+
 test_ohmyposh_skips_unmanaged_init() {
   new_env
   printf 'eval "$(oh-my-posh init bash --config ~/x.omp.json)"\n' > "$BASHRC"

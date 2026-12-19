@@ -30,14 +30,14 @@ Single modules: `./setup.sh node uv`
 | Module | Contents |
 |---|---|
 | `base` | apt update/upgrade, curl, unzip, ca-certificates, git, build-essential, jq |
-| `git` | GitHub CLI, git name/email (prompted), `init.defaultBranch=main`, SSH key |
+| `git` | GitHub CLI with sign-in (`gh auth login`) and `gh auth setup-git` for HTTPS pushes, git name/email (prompted; the GitHub noreply address is offered as default), `init.defaultBranch=main`, SSH key |
 | `node` | fnm + Node LTS |
 | `uv` | uv (Python) |
 | `ohmyposh` | Oh My Posh with the `hunk` theme from `themes/` |
 | `ai-cli` | Claude Code, Codex |
 | `claude` | Claude Code status line: copies `claude/statusline.sh` to `~/.claude/statusline.sh` and points `statusLine` in `~/.claude/settings.json` to it (only that key is changed; backup next to it) |
 
-Afterwards: open a new shell and run `gh auth login` once.
+Afterwards: open a new shell. If you skipped the GitHub sign-in, run `gh auth login` and then `./setup.sh git` again.
 
 ## Adding a module
 

@@ -48,5 +48,4 @@ Test hooks: `BASHRC` overrides the bashrc path, `WSL_SETUP_MODULES_DIR` the modu
 
 - The repo is public: no secrets or e-mail addresses.
 - Scripts, output, comments and README are English; the design docs in `docs/superpowers/` are German and historical.
-- SSH push to GitHub is not set up on this machine; push over HTTPS with the gh login:
-  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin main`
+- SSH push to GitHub is not set up on this machine; `modules/20-git.sh` signs in with gh and runs `gh auth setup-git`, so a plain `git push` over HTTPS works.

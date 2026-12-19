@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gemeinsame Hilfsfunktionen für setup.sh und die Module.
+# Shared helpers for setup.sh and the modules.
 
 if [[ -t 2 ]]; then
   _c_blue=$'\e[1;34m' _c_green=$'\e[1;32m' _c_yellow=$'\e[1;33m' _c_red=$'\e[1;31m' _c_off=$'\e[0m'
@@ -12,9 +12,9 @@ ok()   { printf '%s✓%s %s\n' "$_c_green" "$_c_off" "$*" >&2; }
 warn() { printf '%s!%s %s\n' "$_c_yellow" "$_c_off" "$*" >&2; }
 die()  { printf '%s✗%s %s\n' "$_c_red" "$_c_off" "$*" >&2; exit 1; }
 
-# have <cmd> – Exit 0, wenn der Befehl im Linux-PATH liegt. Windows-Programme
-# unter /mnt/* (WSL-Interop) zählen nicht, sonst würde z. B. ein unter Windows
-# per npm installiertes claude die Linux-Installation verhindern.
+# have <cmd> – exit 0 if the command is on the Linux PATH. Windows programs
+# under /mnt/* (WSL interop) do not count; otherwise e.g. a claude installed
+# via npm on Windows would prevent the Linux install.
 have() {
   local p
   p="$(command -v "$1" 2>/dev/null)" || return 1
@@ -23,16 +23,16 @@ have() {
 
 _bashrc() { printf '%s' "${BASHRC:-$HOME/.bashrc}"; }
 
-# bashrc_has_block <name> – Exit 0, wenn der markierte Block existiert.
+# bashrc_has_block <name> – exit 0 if the marked block exists.
 bashrc_has_block() {
   local file
   file="$(_bashrc)"
   [[ -f $file ]] && grep -qxF "# >>> wsl-setup:$1 >>>" "$file"
 }
 
-# bashrc_block <name> <inhalt> – schreibt oder ersetzt den markierten Block.
-# Der Inhalt wird wörtlich übernommen. Ist der Block schon identisch vorhanden,
-# bleibt die Datei unverändert.
+# bashrc_block <name> <content> – writes or replaces the marked block.
+# The content is written literally. If an identical block already exists,
+# the file is left untouched.
 bashrc_block() {
   local name="$1" content="$2" file start end tmp
   file="$(_bashrc)"
@@ -41,7 +41,7 @@ bashrc_block() {
   touch "$file"
 
   if grep -qxF "$start" "$file" && ! awk -v s="$start" -v e="$end" '$0==s{p=1} p&&$0==e{f=1} END{exit !f}' "$file"; then
-    die "$file: Markierung '$start' ohne '$end' – bitte von Hand reparieren, nichts verändert."
+    die "$file: marker '$start' without '$end' – please fix by hand, nothing changed."
   fi
 
   local wanted
@@ -52,7 +52,7 @@ bashrc_block() {
 
   tmp="$(mktemp)"
   awk -v s="$start" -v e="$end" '$0==s{skip=1; next} skip&&$0==e{skip=0; next} !skip{print}' "$file" > "$tmp"
-  # Leerzeilen am Dateiende entfernen, dann Block mit einer Leerzeile Abstand anhängen
+  # Strip trailing blank lines, then append the block after one blank line
   sed -i -e ':a' -e '/^\n*$/{$d;N;ba' -e '}' "$tmp"
   {
     [[ -s $tmp ]] && printf '\n'

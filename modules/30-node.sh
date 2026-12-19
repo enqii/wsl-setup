@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Node.js über fnm.
+# Node.js via fnm.
 
 fnm_dir="$HOME/.local/share/fnm"
 bashrc_file="${BASHRC:-$HOME/.bashrc}"
 
 if have fnm || [[ -x $fnm_dir/fnm ]]; then
-  ok "fnm bereits installiert – übersprungen"
+  ok "fnm already installed – skipped"
 else
-  info "Installiere fnm"
+  info "Installing fnm"
   curl -fsSL https://fnm.vercel.app/install | bash -s -- --skip-shell
 fi
 export PATH="$fnm_dir:$PATH"
 
-# Ein vom fnm-Installer (oder von Hand) angelegter Eintrag hat Vorrang,
-# damit fnm nicht doppelt initialisiert wird.
+# An entry created by the fnm installer (or by hand) takes precedence,
+# so fnm is not initialised twice.
 if ! bashrc_has_block node && [[ -f $bashrc_file ]] && grep -qF 'fnm env' "$bashrc_file"; then
-  warn "fnm ist bereits in ~/.bashrc eingerichtet – übersprungen"
+  warn "fnm is already set up in ~/.bashrc – skipped"
 else
   # shellcheck disable=SC2016
   bashrc_block node 'FNM_PATH="$HOME/.local/share/fnm"
@@ -25,12 +25,12 @@ if [ -d "$FNM_PATH" ]; then
 fi'
 fi
 
-# Ein bereits gesetzter Standard ist eine bewusste Wahl und bleibt unangetastet.
+# An existing default version is a deliberate choice and is left untouched.
 if fnm ls | grep -qE '(^|[ ,])default($|[ ,])'; then
-  ok "Node-Standardversion bereits gesetzt – übersprungen"
+  ok "Node default version already set – skipped"
 else
-  info "Installiere Node LTS"
+  info "Installing Node LTS"
   fnm install --lts
-  fnm default lts-latest   # 'fnm install --lts' legt den Alias lts-latest an
-  ok "Node LTS installiert und als Standard gesetzt"
+  fnm default lts-latest   # 'fnm install --lts' creates the lts-latest alias
+  ok "Node LTS installed and set as default"
 fi

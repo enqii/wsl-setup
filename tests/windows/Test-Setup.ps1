@@ -1,4 +1,4 @@
-# Tests fuer windows/setup.ps1. Aufruf: pwsh -NoProfile -ExecutionPolicy Bypass -File Test-Setup.ps1
+# Tests for windows/setup.ps1. Usage: pwsh -NoProfile -ExecutionPolicy Bypass -File Test-Setup.ps1
 $ErrorActionPreference = 'Stop'
 $env:WSL_SETUP_NO_MAIN = '1'
 $SetupPath = Join-Path $PSScriptRoot '..\..\windows\setup.ps1'
@@ -14,7 +14,7 @@ function New-TempDir { $d = Join-Path $env:TEMP ("wsl-setup-test-" + [guid]::New
 $dir = New-TempDir
 $path = Join-Path $dir 'LocalState\settings.json'
 Set-TerminalDefaults -Path $path
-Assert (Test-Path $path) 'settings missing: Datei wurde nicht angelegt'
+Assert (Test-Path $path) 'settings missing: file not created'
 if (Test-Path $path) {
     $s = Get-Content -Raw $path | ConvertFrom-Json
     Assert ($s.profiles.defaults.font.face -eq 'MesloLGL Nerd Font') 'settings missing: font.face'
@@ -30,7 +30,7 @@ $dir = New-TempDir
 $path = Join-Path $dir 'settings.json'
 @'
 {
-    // Kommentar
+    // comment
     "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
     "profiles": {
         "defaults": { "historySize": 9000 },
@@ -44,36 +44,36 @@ $path = Join-Path $dir 'settings.json'
 Set-TerminalDefaults -Path $path
 $s = Get-Content -Raw $path | ConvertFrom-Json
 Assert ($s.defaultProfile -eq '{574e775e-4f2a-5b96-ac1e-a2962a402336}') 'settings preserved: defaultProfile'
-Assert ($s.profiles.list.Count -eq 2) 'settings preserved: Profile'
+Assert ($s.profiles.list.Count -eq 2) 'settings preserved: profiles'
 Assert ($s.profiles.defaults.historySize -eq 9000) 'settings preserved: historySize'
 Assert ($s.profiles.defaults.font.face -eq 'MesloLGL Nerd Font') 'settings preserved: font.face'
-Assert (@(Get-ChildItem $dir -Filter 'settings.json.bak-*').Count -ge 1) 'settings preserved: kein Backup'
+Assert (@(Get-ChildItem $dir -Filter 'settings.json.bak-*').Count -ge 1) 'settings preserved: no backup'
 
 # idempotent
 $first = Get-Content -Raw $path
 Set-TerminalDefaults -Path $path
-Assert ((Get-Content -Raw $path) -eq $first) 'idempotent: Inhalt veraendert'
+Assert ((Get-Content -Raw $path) -eq $first) 'idempotent: content changed'
 
 # package via command
-Assert (Test-PackageInstalled -Id 'Does.Not.Exist.WslSetup' -Command 'pwsh') 'package via command: pwsh nicht erkannt'
-Assert (-not (Test-PackageInstalled -Id 'Does.Not.Exist.WslSetup' -Command 'nope-xyz-wslsetup')) 'package via command: falscher Treffer'
+Assert (Test-PackageInstalled -Id 'Does.Not.Exist.WslSetup' -Command 'pwsh') 'package via command: pwsh not detected'
+Assert (-not (Test-PackageInstalled -Id 'Does.Not.Exist.WslSetup' -Command 'nope-xyz-wslsetup')) 'package via command: false positive'
 
 # ascii only
 $bytes = [IO.File]::ReadAllBytes((Resolve-Path $SetupPath).ProviderPath)
-Assert (-not ($bytes | Where-Object { $_ -gt 127 })) 'ascii only: setup.ps1 enthaelt Nicht-ASCII-Zeichen'
+Assert (-not ($bytes | Where-Object { $_ -gt 127 })) 'ascii only: setup.ps1 contains non-ASCII characters'
 
 # parses in 5.1
 $code = "[scriptblock]::Create([IO.File]::ReadAllText('$((Resolve-Path $SetupPath).ProviderPath)')) | Out-Null"
 powershell.exe -NoProfile -Command $code
-Assert ($LASTEXITCODE -eq 0) 'parses in 5.1: Parserfehler'
+Assert ($LASTEXITCODE -eq 0) 'parses in 5.1: parse error'
 
-# merge from 5.1 (Uebergabe an pwsh)
+# merge from 5.1 (hand-off to pwsh)
 $dir = New-TempDir
 $path = Join-Path $dir 'settings.json'
 $setup = (Resolve-Path $SetupPath).ProviderPath
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:WSL_SETUP_NO_MAIN='1'; . '$setup'; Set-TerminalDefaults -Path '$path'" | Out-Null
-Assert ($LASTEXITCODE -eq 0) 'merge from 5.1: Exit-Code'
-Assert ((Test-Path $path) -and ((Get-Content -Raw $path | ConvertFrom-Json).profiles.defaults.opacity -eq 22)) 'merge from 5.1: Werte fehlen'
+Assert ($LASTEXITCODE -eq 0) 'merge from 5.1: exit code'
+Assert ((Test-Path $path) -and ((Get-Content -Raw $path | ConvertFrom-Json).profiles.defaults.opacity -eq 22)) 'merge from 5.1: values missing'
 
 # native stderr under 5.1 (Invoke-Quiet)
 $setup = (Resolve-Path $SetupPath).ProviderPath
@@ -86,13 +86,13 @@ Assert (($r -join ' ') -match 'PASS') "native stderr under 5.1: $r"
 # wsl install failure is reported, not mistaken for reboot
 function wsl.exe { $global:LASTEXITCODE = 1 }
 $threw = $false
-try { Install-Ubuntu | Out-Null } catch { $threw = $_.Exception.Message -match 'fehlgeschlagen' }
-Assert $threw 'wsl install failure: kein Fehler gemeldet'
+try { Install-Ubuntu | Out-Null } catch { $threw = $_.Exception.Message -match 'failed' }
+Assert $threw 'wsl install failure: no error reported'
 
 # wsl install success without distro -> reboot needed ($false)
 function wsl.exe { $global:LASTEXITCODE = 0 }
-Assert ((Install-Ubuntu) -eq $false) 'wsl install reboot: nicht als Neustart erkannt'
+Assert ((Install-Ubuntu) -eq $false) 'wsl install reboot: not detected as reboot'
 Remove-Item function:wsl.exe
 
-if ($script:Failures -gt 0) { Write-Host "Test-Setup: $($script:Failures) Fehler" -ForegroundColor Red; exit 1 }
+if ($script:Failures -gt 0) { Write-Host "Test-Setup: $($script:Failures) failure(s)" -ForegroundColor Red; exit 1 }
 Write-Host 'Test-Setup: OK'

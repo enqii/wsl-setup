@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Basis-Pakete. apt ist selbst idempotent.
+# Base packages. apt is idempotent on its own.
 
-# DEBIAN_FRONTEND direkt an sudo übergeben: sudo entfernt exportierte Variablen.
+# Pass DEBIAN_FRONTEND to sudo directly: sudo strips exported variables.
 apt() { sudo DEBIAN_FRONTEND=noninteractive apt-get "$@"; }
-info "apt update/upgrade (sudo-Passwort wird ggf. abgefragt)"
+info "apt update/upgrade (you may be asked for your sudo password)"
 apt update
 apt upgrade -y
 apt install -y curl unzip ca-certificates git build-essential
-ok "Basis-Pakete installiert"
+ok "Base packages installed"

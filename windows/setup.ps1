@@ -1,17 +1,17 @@
-# WSL-Setup, Windows-Teil.
-# Start in einer Admin-PowerShell:
+# WSL setup, Windows part.
+# Run in an elevated (admin) PowerShell:
 #   irm https://raw.githubusercontent.com/enqii/wsl-setup/main/windows/setup.ps1 | iex
 #
-# Hinweis: Diese Datei bleibt reines ASCII (Windows PowerShell 5.1 liest
-# UTF-8 ohne BOM als ANSI). Laeuft unter Windows PowerShell 5.1 und PowerShell 7.
+# Note: keep this file pure ASCII (Windows PowerShell 5.1 reads UTF-8 without
+# a BOM as ANSI). Runs under Windows PowerShell 5.1 and PowerShell 7.
 
 $ErrorActionPreference = 'Stop'
 
 $RepoUrl = 'https://github.com/enqii/wsl-setup'
 $Distro = 'Ubuntu'
 
-# Weitere Programme einfach hier ergaenzen. Command = Befehl, an dem eine
-# Installation ausserhalb von winget (z. B. Microsoft Store) erkannt wird.
+# Add more programs here. Command = command used to detect an installation
+# made outside winget (e.g. Microsoft Store).
 $Packages = @(
     @{ Id = 'Microsoft.PowerShell';       Command = 'pwsh' }
     @{ Id = 'Microsoft.VisualStudioCode'; Command = 'code' }
@@ -29,9 +29,8 @@ function Update-SessionPath {
     $env:Path = "$machine;$user"
 }
 
-# Ruft ein natives Programm auf, ohne dass stderr-Ausgaben unter
-# Windows PowerShell 5.1 (ErrorActionPreference=Stop) zum Abbruch fuehren.
-# $LASTEXITCODE bleibt erhalten.
+# Runs a native program without stderr output aborting the script under
+# Windows PowerShell 5.1 (ErrorActionPreference=Stop). $LASTEXITCODE is kept.
 function Invoke-Quiet {
     param([Parameter(Mandatory)][string]$Exe, [string[]]$ArgList = @())
     $ErrorActionPreference = 'Continue'
@@ -48,12 +47,12 @@ function Test-PackageInstalled {
 function Install-Packages {
     foreach ($p in $Packages) {
         if (Test-PackageInstalled -Id $p.Id -Command $p.Command) {
-            Write-Ok "$($p.Id) bereits installiert - uebersprungen"
+            Write-Ok "$($p.Id) already installed - skipped"
             continue
         }
-        Write-Step "Installiere $($p.Id)"
+        Write-Step "Installing $($p.Id)"
         winget install --id $p.Id -e --accept-package-agreements --accept-source-agreements
-        if ($LASTEXITCODE -ne 0) { throw "winget install $($p.Id) fehlgeschlagen (Exit $LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) { throw "winget install $($p.Id) failed (exit $LASTEXITCODE)" }
     }
     Update-SessionPath
 }
@@ -62,15 +61,15 @@ function Install-NerdFont {
     $file = 'MesloLGLNerdFont-Regular.ttf'
     $dirs = @("$env:WINDIR\Fonts", "$env:LOCALAPPDATA\Microsoft\Windows\Fonts")
     foreach ($d in $dirs) {
-        if (Test-Path (Join-Path $d $file)) { Write-Ok 'Meslo Nerd Font bereits installiert - uebersprungen'; return }
+        if (Test-Path (Join-Path $d $file)) { Write-Ok 'Meslo Nerd Font already installed - skipped'; return }
     }
-    Write-Step 'Installiere Meslo Nerd Font'
+    Write-Step 'Installing Meslo Nerd Font'
     oh-my-posh font install meslo
-    if ($LASTEXITCODE -ne 0) { throw "oh-my-posh font install fehlgeschlagen (Exit $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "oh-my-posh font install failed (exit $LASTEXITCODE)" }
 }
 
-# Laeuft immer unter PowerShell 7 (ConvertFrom-Json vertraegt dort Kommentare
-# und liefert mit -AsHashtable geordnete Hashtables).
+# Always runs under PowerShell 7 (its ConvertFrom-Json tolerates comments and
+# returns ordered hashtables with -AsHashtable).
 $TerminalMerge = {
     param([string]$Path)
     $ErrorActionPreference = 'Stop'
@@ -116,44 +115,44 @@ function Set-TerminalDefaults {
         & $TerminalMerge $Path
     } else {
         pwsh -NoProfile -Command $TerminalMerge -args $Path
-        if ($LASTEXITCODE -ne 0) { throw "Windows-Terminal-Einstellungen konnten nicht gesetzt werden" }
+        if ($LASTEXITCODE -ne 0) { throw "Could not apply Windows Terminal settings" }
     }
-    Write-Ok "Windows Terminal eingerichtet ($Path, Backup daneben)"
+    Write-Ok "Windows Terminal configured ($Path, backup next to it)"
 }
 
 function Get-WslDistros {
     $out = Invoke-Quiet wsl.exe @('-l', '-q')
     if ($LASTEXITCODE -ne 0) { return @() }
-    # wsl.exe gibt UTF-16 aus; Nullbytes entfernen
+    # wsl.exe writes UTF-16; strip the null bytes
     @($out | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
 }
 
 function Install-Ubuntu {
     if ((Get-WslDistros) -contains $Distro) {
-        Write-Ok "WSL-Distro $Distro bereits vorhanden - uebersprungen"
+        Write-Ok "WSL distro $Distro already present - skipped"
         return $true
     }
-    Write-Step "Installiere WSL + $Distro"
-    Write-Host '    Ubuntu fragt gleich nach Linux-Benutzername und Passwort.'
-    Write-Host '    Landest du danach in einer Ubuntu-Shell: "exit" eingeben, dann geht es hier weiter.' -ForegroundColor Yellow
+    Write-Step "Installing WSL + $Distro"
+    Write-Host '    Ubuntu will ask for a Linux user name and password.'
+    Write-Host '    If you end up in an Ubuntu shell afterwards, type "exit" to continue here.' -ForegroundColor Yellow
     wsl.exe --install -d $Distro
-    # 3010 = Erfolg, Neustart erforderlich
+    # 3010 = success, reboot required
     if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
-        throw "wsl --install fehlgeschlagen (Exit $LASTEXITCODE). Ausgabe oben pruefen (z. B. Virtualisierung im BIOS)."
+        throw "wsl --install failed (exit $LASTEXITCODE). Check the output above (e.g. virtualization disabled in BIOS)."
     }
     if ((Get-WslDistros) -notcontains $Distro) {
-        Write-Warn 'WSL braucht vermutlich einen Neustart. Bitte neu starten und dieses Skript erneut ausfuehren.'
+        Write-Warn 'WSL probably needs a reboot. Please restart and run this script again.'
         return $false
     }
     return $true
 }
 
 function Invoke-LinuxSetup {
-    Write-Step "Starte Linux-Setup in $Distro"
+    Write-Step "Starting Linux setup in $Distro"
     $cmd = "if [ -d ~/repos/wsl-setup ]; then git -C ~/repos/wsl-setup pull --ff-only; " +
            "else git clone $RepoUrl ~/repos/wsl-setup; fi && ~/repos/wsl-setup/setup.sh"
     wsl.exe -d $Distro -- bash -lc $cmd
-    if ($LASTEXITCODE -ne 0) { throw "Linux-Setup fehlgeschlagen (Exit $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "Linux setup failed (exit $LASTEXITCODE)" }
 }
 
 function Test-Admin {
@@ -163,7 +162,7 @@ function Test-Admin {
 
 function Invoke-Main {
     if (-not (Test-Admin)) {
-        Write-Warn 'Bitte in einer PowerShell "Als Administrator ausfuehren" starten.'
+        Write-Warn 'Please start this from a PowerShell opened with "Run as administrator".'
         return
     }
     Install-Packages
@@ -171,7 +170,7 @@ function Invoke-Main {
     Set-TerminalDefaults -Path (Get-TerminalSettingsPath)
     if (-not (Install-Ubuntu)) { return }
     Invoke-LinuxSetup
-    Write-Ok 'Fertig. Windows Terminal neu starten, damit Schrift und Prompt greifen.'
+    Write-Ok 'Done. Restart Windows Terminal so the font and prompt take effect.'
 }
 
 if ($env:WSL_SETUP_NO_MAIN -ne '1') { Invoke-Main }

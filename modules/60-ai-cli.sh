@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# KI-CLIs: Claude Code und Codex, jeweils über den nativen Installer.
+# AI CLIs: Claude Code and Codex, each via its native installer.
 
 if have claude; then
-  ok "Claude Code bereits installiert – übersprungen"
+  ok "Claude Code already installed – skipped"
 else
-  info "Installiere Claude Code"
+  info "Installing Claude Code"
   curl -fsSL https://claude.ai/install.sh | bash
-  ok "Claude Code installiert"
+  ok "Claude Code installed"
 fi
 
 if have codex; then
-  ok "Codex bereits installiert – übersprungen"
+  ok "Codex already installed – skipped"
 else
-  info "Installiere Codex"
-  curl -fsSL https://chatgpt.com/codex/install.sh | sh
-  ok "Codex installiert"
+  info "Installing Codex"
+  # CODEX_NON_INTERACTIVE skips the installer's prompts ("Start Codex now?").
+  curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh
+  ok "Codex installed"
 fi

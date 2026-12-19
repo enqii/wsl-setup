@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# uv – Python-Paket- und Projektmanager.
+# uv – Python package and project manager.
 
 if have uv; then
-  ok "uv bereits installiert – übersprungen ($(uv --version))"
+  ok "uv already installed – skipped ($(uv --version))"
 else
-  info "Installiere uv"
-  # PATH: ~/.local/bin kommt über ~/.profile, daher keine Shell-Dateien anfassen.
+  info "Installing uv"
+  # PATH: ~/.local/bin comes from ~/.profile, so leave shell files alone.
   curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh
-  ok "uv installiert ($(uv --version))"
+  ok "uv installed ($(uv --version))"
 fi

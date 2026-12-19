@@ -113,5 +113,58 @@ Restart-Wsl
 Assert ($script:WslCalls -contains '--shutdown') "restart wsl: no --shutdown call ($($script:WslCalls -join '; '))"
 Remove-Item function:wsl.exe
 
+# Copy-FileIfChanged
+$dir = New-TempDir
+$src = Join-Path $dir 'src.json'; Set-Content -Path $src -Value '{"a":1}' -NoNewline
+$dst = Join-Path $dir 'sub\dst.json'
+Assert ((Copy-FileIfChanged -Source $src -Destination $dst) -eq $true) 'copy if changed: first copy not reported'
+Assert ((Get-Content -Raw $dst) -eq '{"a":1}') 'copy if changed: content wrong'
+Assert ((Copy-FileIfChanged -Source $src -Destination $dst) -eq $false) 'copy if changed: identical file rewritten'
+
+# Set-ProfileBlock: create, replace, keep other lines, idempotent
+$dir = New-TempDir
+$prof = Join-Path $dir 'PowerShell\Microsoft.PowerShell_profile.ps1'
+Set-ProfileBlock -Path $prof -Name 'demo' -Content 'Write-Host one'
+Assert ((Get-Content -Raw $prof) -match '# >>> wsl-setup:demo >>>\r?\nWrite-Host one\r?\n# <<< wsl-setup:demo <<<') 'profile block: not created'
+Add-Content -Path $prof -Value 'Write-Host mine'
+Set-ProfileBlock -Path $prof -Name 'demo' -Content 'Write-Host two'
+$c = Get-Content -Raw $prof
+Assert (([regex]::Matches($c, 'wsl-setup:demo >>>')).Count -eq 1) 'profile block: duplicated'
+Assert ($c -match 'Write-Host two' -and $c -notmatch 'Write-Host one') 'profile block: not replaced'
+Assert ($c -match 'Write-Host mine') 'profile block: user line lost'
+Set-ProfileBlock -Path $prof -Name 'demo' -Content 'Write-Host two'
+Assert ((Get-Content -Raw $prof) -eq $c) 'profile block: not idempotent'
+
+# Set-ProfileBlock: missing end marker -> error, file untouched
+$dir = New-TempDir
+$prof = Join-Path $dir 'p.ps1'
+Set-Content -Path $prof -Value "# >>> wsl-setup:demo >>>`nold`nWrite-Host mine"
+$before = Get-Content -Raw $prof
+$threw = $false
+try { Set-ProfileBlock -Path $prof -Name 'demo' -Content 'new' } catch { $threw = $true }
+Assert $threw 'profile block: no error for missing end marker'
+Assert ((Get-Content -Raw $prof) -eq $before) 'profile block: file changed despite missing end marker'
+
+# Set-OhMyPoshProfile: writes managed block / skips unmanaged init
+$dir = New-TempDir
+$prof = Join-Path $dir 'p.ps1'
+Assert ((Set-OhMyPoshProfile -ProfilePath $prof) -eq 'Written') 'omp profile: not written'
+Assert ((Get-Content -Raw $prof) -match 'oh-my-posh init pwsh --config') 'omp profile: init line missing'
+$prof2 = Join-Path $dir 'p2.ps1'
+Set-Content -Path $prof2 -Value 'oh-my-posh init pwsh --config "D:\x.omp.json" | Invoke-Expression'
+$before = Get-Content -Raw $prof2
+Assert ((Set-OhMyPoshProfile -ProfilePath $prof2) -eq 'SkippedUnmanaged') 'omp profile: unmanaged init not detected'
+Assert ((Get-Content -Raw $prof2) -eq $before) 'omp profile: unmanaged profile changed'
+
+# profile block from 5.1
+$dir = New-TempDir
+$prof = Join-Path $dir 'p51.ps1'
+Set-Content -Path $prof -Value 'Write-Host mine'
+$setup = (Resolve-Path $SetupPath).ProviderPath
+$r = powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:WSL_SETUP_NO_MAIN='1'; . '$setup'; Set-OhMyPoshProfile -ProfilePath '$prof'; Set-OhMyPoshProfile -ProfilePath '$prof'" 2>&1
+$c = Get-Content -Raw $prof
+Assert ($LASTEXITCODE -eq 0) "profile block from 5.1: exit code ($r)"
+Assert (([regex]::Matches($c, 'wsl-setup:ohmyposh >>>')).Count -eq 1 -and $c -match 'Write-Host mine' -and $c -match 'oh-my-posh init pwsh') "profile block from 5.1: wrong content: $c"
+
 if ($script:Failures -gt 0) { Write-Host "Test-Setup: $($script:Failures) failure(s)" -ForegroundColor Red; exit 1 }
 Write-Host 'Test-Setup: OK'

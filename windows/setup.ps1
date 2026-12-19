@@ -9,6 +9,8 @@ $ErrorActionPreference = 'Stop'
 
 $RepoUrl = 'https://github.com/enqii/wsl-setup'
 $Distro = 'Ubuntu'
+$ThemeUrl = 'https://raw.githubusercontent.com/enqii/wsl-setup/main/themes/hunk.omp.json'
+$OmpThemePath = "$env:USERPROFILE\.config\oh-my-posh\hunk.omp.json"
 
 # Add more programs here. Command = command used to detect an installation
 # made outside winget (e.g. Microsoft Store).
@@ -66,6 +68,89 @@ function Install-NerdFont {
     Write-Step 'Installing Meslo Nerd Font'
     oh-my-posh font install meslo
     if ($LASTEXITCODE -ne 0) { throw "oh-my-posh font install failed (exit $LASTEXITCODE)" }
+}
+
+# Copies Source to Destination unless the bytes are identical.
+# Returns $true if the file was written.
+function Copy-FileIfChanged {
+    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination)
+    $new = [IO.File]::ReadAllBytes($Source)
+    if (Test-Path $Destination) {
+        $old = [IO.File]::ReadAllBytes($Destination)
+        if ([Convert]::ToBase64String($old) -eq [Convert]::ToBase64String($new)) { return $false }
+    }
+    New-Item -ItemType Directory -Force (Split-Path $Destination) | Out-Null
+    [IO.File]::WriteAllBytes($Destination, $new)
+    return $true
+}
+
+# Writes or replaces a marked block in a PowerShell profile (like bashrc_block
+# on Linux). Other lines are kept; an identical block leaves the file untouched.
+function Set-ProfileBlock {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Name,
+          [Parameter(Mandatory)][string]$Content)
+    $start = "# >>> wsl-setup:$Name >>>"
+    $end = "# <<< wsl-setup:$Name <<<"
+    $lines = @()
+    if (Test-Path $Path) { $lines = @([IO.File]::ReadAllLines($Path)) }
+    $block = @($start) + @($Content -split "\r?\n") + @($end)
+    $si = [Array]::IndexOf($lines, $start)
+    if ($si -ge 0) {
+        $ei = -1
+        for ($i = $si + 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -eq $end) { $ei = $i; break } }
+        if ($ei -lt 0) { throw "${Path}: marker '$start' without '$end' - please fix by hand, nothing changed." }
+        $new = @($lines | Select-Object -First $si) + $block + @($lines | Select-Object -Skip ($ei + 1))
+    } else {
+        $new = @($lines)
+        if ($new.Count -gt 0 -and $new[-1] -ne '') { $new += '' }
+        $new += $block
+    }
+    $text = ($new -join "`r`n") + "`r`n"
+    if ((Test-Path $Path) -and ([IO.File]::ReadAllText($Path) -eq $text)) { return }
+    New-Item -ItemType Directory -Force (Split-Path $Path) | Out-Null
+    [IO.File]::WriteAllText($Path, $text, [Text.UTF8Encoding]::new($false))
+}
+
+function Get-PwshProfilePath {
+    # PowerShell 7 profile, also when this script runs under Windows PowerShell 5.1
+    Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Microsoft.PowerShell_profile.ps1'
+}
+
+# Returns 'Written' or 'SkippedUnmanaged' (an oh-my-posh init line not managed
+# by this script already exists and is left alone).
+function Set-OhMyPoshProfile {
+    param([Parameter(Mandatory)][string]$ProfilePath)
+    if (Test-Path $ProfilePath) {
+        $text = [IO.File]::ReadAllText($ProfilePath)
+        if ($text -notmatch [regex]::Escape('# >>> wsl-setup:ohmyposh >>>') -and $text -match 'oh-my-posh init') {
+            Write-Warn "Oh My Posh is already set up in $ProfilePath - skipped (remove that line to let this script manage it)"
+            return 'SkippedUnmanaged'
+        }
+    }
+    $content = @'
+if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
+    oh-my-posh init pwsh --config "$env:USERPROFILE\.config\oh-my-posh\hunk.omp.json" | Invoke-Expression
+}
+'@
+    Set-ProfileBlock -Path $ProfilePath -Name 'ohmyposh' -Content $content
+    Write-Ok "Oh My Posh set up in $ProfilePath"
+    return 'Written'
+}
+
+function Install-OhMyPoshConfig {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $tmp = [IO.Path]::GetTempFileName()
+    try {
+        Invoke-WebRequest -Uri $ThemeUrl -OutFile $tmp -UseBasicParsing
+        if (Copy-FileIfChanged -Source $tmp -Destination $OmpThemePath) {
+            Write-Ok "Theme hunk installed ($OmpThemePath)"
+        } else {
+            Write-Ok 'Theme hunk up to date - skipped'
+        }
+    } finally {
+        Remove-Item $tmp -ErrorAction SilentlyContinue
+    }
+    $null = Set-OhMyPoshProfile -ProfilePath (Get-PwshProfilePath)
 }
 
 # Always runs under PowerShell 7 (its ConvertFrom-Json tolerates comments and
@@ -176,6 +261,7 @@ function Invoke-Main {
     }
     Install-Packages
     Install-NerdFont
+    Install-OhMyPoshConfig
     Set-TerminalDefaults -Path (Get-TerminalSettingsPath)
     $ubuntu = Install-Ubuntu
     if ($ubuntu -eq 'RebootRequired') { return }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Oh My Posh with the "hunk" theme (same as in Windows Terminal).
+# Oh My Posh with the "hunk" theme from this repo (same as in PowerShell on Windows).
 
 theme_dir="${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-posh"
 theme="$theme_dir/hunk.omp.json"
@@ -12,12 +12,15 @@ else
   curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d "$HOME/.local/bin"
 fi
 
-if [[ -f $theme ]]; then
-  ok "Theme hunk already present – skipped"
+# The theme lives in this repo (hunk with a space after the OS icon, so wide
+# Nerd Font icons are not clipped). Replace the installed copy if it differs.
+repo_theme="$WSL_SETUP_DIR/themes/hunk.omp.json"
+if cmp -s "$repo_theme" "$theme"; then
+  ok "Theme hunk up to date – skipped"
 else
-  info "Downloading theme hunk"
+  info "Installing theme hunk"
   mkdir -p "$theme_dir"
-  curl -fsSL -o "$theme" https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/hunk.omp.json
+  cp "$repo_theme" "$theme"
 fi
 
 bashrc_file="${BASHRC:-$HOME/.bashrc}"

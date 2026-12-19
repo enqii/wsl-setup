@@ -12,6 +12,7 @@ fail() { echo "FAIL: $1 – $2" >&2; FAILURES=$((FAILURES + 1)); }
 run_module() {
   bash -c '
     set -euo pipefail
+    export WSL_SETUP_DIR="$1"
     source "$1/lib/common.sh"
     curl() { echo "curl $*" >> "$CALLS"; }
     eval "$3"
@@ -142,6 +143,21 @@ test_ohmyposh_block_silent_when_binary_missing() {
   local out
   out=$(env -i HOME="$(mktemp -d)" PATH=/usr/bin:/bin bash -c 'source "$1"' _ "$BASHRC" 2>&1)
   [[ -z $out ]] || fail "${FUNCNAME[0]}" "output when oh-my-posh is missing: $out"
+}
+
+test_repo_theme_has_space_after_icon() {
+  grep -qF '{{.Icon}} "' "$ROOT/themes/hunk.omp.json" || fail "${FUNCNAME[0]}" "no space after {{.Icon}}"
+  python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$ROOT/themes/hunk.omp.json" || fail "${FUNCNAME[0]}" "theme is not valid JSON"
+}
+
+test_ohmyposh_installs_repo_theme_over_old_one() {
+  new_env
+  : > "$BASHRC"
+  local cfg; cfg="$(mktemp -d)"
+  mkdir -p "$cfg/oh-my-posh" && echo '{"old": true}' > "$cfg/oh-my-posh/hunk.omp.json"
+  run_module 50-ohmyposh.sh "have() { [[ \$1 == oh-my-posh ]] || command -v \"\$1\" >/dev/null; }; export XDG_CONFIG_HOME=$cfg" >/dev/null
+  cmp -s "$cfg/oh-my-posh/hunk.omp.json" "$ROOT/themes/hunk.omp.json" || fail "${FUNCNAME[0]}" "theme not replaced with repo version"
+  [[ ! -s $CALLS ]] || fail "${FUNCNAME[0]}" "theme downloaded instead of copied: $(cat "$CALLS")"
 }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done

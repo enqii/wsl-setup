@@ -160,6 +160,60 @@ test_ohmyposh_installs_repo_theme_over_old_one() {
   [[ ! -s $CALLS ]] || fail "${FUNCNAME[0]}" "theme downloaded instead of copied: $(cat "$CALLS")"
 }
 
+claude_stubs='have() { [[ $1 == jq ]] || command -v "$1" >/dev/null; }'
+
+test_claude_creates_settings_with_statusline() {
+  new_env
+  local home; home="$(mktemp -d)"
+  HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
+  python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); r=json.load(open(sys.argv[2])); sys.exit(0 if s["statusLine"]==r else 1)' \
+    "$home/.claude/settings.json" "$ROOT/claude/statusline.json" || fail "${FUNCNAME[0]}" "statusLine missing or different"
+}
+
+test_claude_keeps_other_settings_and_backs_up() {
+  new_env
+  local home; home="$(mktemp -d)"
+  mkdir -p "$home/.claude"
+  echo '{"model": "opus", "enabledPlugins": {"superpowers@claude-plugins-official": true}}' > "$home/.claude/settings.json"
+  HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
+  python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s["model"]=="opus" and s["enabledPlugins"] and "statusLine" in s else 1)' \
+    "$home/.claude/settings.json" || fail "${FUNCNAME[0]}" "other settings lost: $(cat "$home/.claude/settings.json")"
+  grep -q '"opus"' "$home/.claude/settings.json.bak-wsl-setup" 2>/dev/null || fail "${FUNCNAME[0]}" "no backup of the previous settings"
+}
+
+test_claude_idempotent() {
+  new_env
+  local home h; home="$(mktemp -d)"
+  HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
+  h=$(sha256sum < "$home/.claude/settings.json")
+  local out; out=$(HOME="$home" run_module 70-claude.sh "$claude_stubs")
+  [[ $(sha256sum < "$home/.claude/settings.json") == "$h" ]] || fail "${FUNCNAME[0]}" "second run changed settings.json"
+  [[ $out == *skipped* ]] || fail "${FUNCNAME[0]}" "no skip message: $out"
+}
+
+test_claude_warns_without_jq() {
+  new_env
+  local home out; home="$(mktemp -d)"
+  out=$(HOME="$home" run_module 70-claude.sh 'have() { [[ $1 != jq ]] && command -v "$1" >/dev/null; }')
+  [[ $out == *jq* ]] || fail "${FUNCNAME[0]}" "no jq warning: $out"
+  [[ -f $home/.claude/settings.json ]] || fail "${FUNCNAME[0]}" "settings not written"
+}
+
+test_claude_invalid_json_untouched() {
+  new_env
+  local home before; home="$(mktemp -d)"
+  mkdir -p "$home/.claude" && echo '{ broken' > "$home/.claude/settings.json"
+  before=$(sha256sum < "$home/.claude/settings.json")
+  HOME="$home" run_module 70-claude.sh "$claude_stubs" >/dev/null
+  [[ $(sha256sum < "$home/.claude/settings.json") == "$before" ]] || fail "${FUNCNAME[0]}" "broken settings.json was overwritten"
+}
+
+test_base_installs_jq() {
+  new_env
+  run_module 10-base.sh 'sudo() { echo "sudo $*" >> "$CALLS"; }' >/dev/null
+  grep 'apt-get install' "$CALLS" | grep -qw jq || fail "${FUNCNAME[0]}" "jq not installed: $(cat "$CALLS")"
+}
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done
 if [[ $FAILURES -gt 0 ]]; then echo "test_modules: $FAILURES failure(s)" >&2; exit 1; fi
 echo "test_modules: OK"

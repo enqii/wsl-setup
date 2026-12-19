@@ -29,12 +29,13 @@ Single modules: `./setup.sh node uv`
 
 | Module | Contents |
 |---|---|
-| `base` | apt update/upgrade, curl, unzip, ca-certificates, git, build-essential |
+| `base` | apt update/upgrade, curl, unzip, ca-certificates, git, build-essential, jq |
 | `git` | GitHub CLI, git name/email (prompted), `init.defaultBranch=main`, SSH key |
 | `node` | fnm + Node LTS |
 | `uv` | uv (Python) |
 | `ohmyposh` | Oh My Posh with the `hunk` theme from `themes/` |
 | `ai-cli` | Claude Code, Codex |
+| `claude` | Claude Code status line from `claude/statusline.json` (only the `statusLine` key in `~/.claude/settings.json` is changed; backup next to it) |
 
 Afterwards: open a new shell and run `gh auth login` once.
 

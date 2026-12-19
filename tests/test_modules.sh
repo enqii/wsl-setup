@@ -320,6 +320,12 @@ test_base_installs_jq() {
   grep 'apt-get install' "$CALLS" | grep -qw jq || fail "${FUNCNAME[0]}" "jq not installed: $(cat "$CALLS")"
 }
 
+test_base_installs_shellcheck() {
+  new_env
+  run_module 10-base.sh 'sudo() { echo "sudo $*" >> "$CALLS"; }' >/dev/null
+  grep 'apt-get install' "$CALLS" | grep -qw shellcheck || fail "${FUNCNAME[0]}" "shellcheck not installed: $(cat "$CALLS")"
+}
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done
 if [[ $FAILURES -gt 0 ]]; then echo "test_modules: $FAILURES failure(s)" >&2; exit 1; fi
 echo "test_modules: OK"

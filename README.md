@@ -29,7 +29,7 @@ Single modules: `./setup.sh node uv`
 
 | Module | Contents |
 |---|---|
-| `base` | apt update/upgrade, curl, unzip, ca-certificates, git, build-essential, jq |
+| `base` | apt update/upgrade, curl, unzip, ca-certificates, git, build-essential, jq, shellcheck (for `tests/run.sh`) |
 | `git` | GitHub CLI with sign-in (`gh auth login`) and `gh auth setup-git` for HTTPS pushes, git name/email (prompted; the GitHub noreply address is offered as default), `init.defaultBranch=main`, SSH key |
 | `node` | fnm + Node LTS |
 | `uv` | uv (Python) |

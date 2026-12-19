@@ -24,6 +24,14 @@ bashrc_file="${BASHRC:-$HOME/.bashrc}"
 if ! bashrc_has_block ohmyposh && [[ -f $bashrc_file ]] && grep -qF 'oh-my-posh init' "$bashrc_file"; then
   warn "Oh My Posh is already set up in ~/.bashrc – skipped"
 else
+  # Ubuntu's ~/.profile sources ~/.bashrc *before* adding ~/.local/bin to PATH,
+  # so make sure it is there; and stay quiet if oh-my-posh was removed.
   # shellcheck disable=SC2016
-  bashrc_block ohmyposh 'eval "$(oh-my-posh init bash --config "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-posh/hunk.omp.json")"'
+  bashrc_block ohmyposh 'case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+if command -v oh-my-posh >/dev/null 2>&1; then
+  eval "$(oh-my-posh init bash --config "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-posh/hunk.omp.json")"
+fi'
 fi

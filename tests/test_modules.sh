@@ -121,6 +121,29 @@ test_ai_cli_codex_non_interactive() {
   grep -qx 'sh CODEX_NON_INTERACTIVE=1' "$CALLS" || fail "${FUNCNAME[0]}" "CODEX_NON_INTERACTIVE not set: $(cat "$CALLS")"
 }
 
+test_ohmyposh_block_works_without_local_bin_in_path() {
+  # Ubuntu's ~/.profile sources ~/.bashrc before adding ~/.local/bin to PATH.
+  new_env
+  : > "$BASHRC"
+  run_module 50-ohmyposh.sh 'have() { [[ $1 == oh-my-posh ]] || command -v "$1" >/dev/null; }; export XDG_CONFIG_HOME=$(mktemp -d); mkdir -p $XDG_CONFIG_HOME/oh-my-posh; touch $XDG_CONFIG_HOME/oh-my-posh/hunk.omp.json' >/dev/null
+  local home out
+  home="$(mktemp -d)"
+  mkdir -p "$home/.local/bin"
+  printf '#!/bin/sh\necho "echo OMP_OK"\n' > "$home/.local/bin/oh-my-posh"
+  chmod +x "$home/.local/bin/oh-my-posh"
+  out=$(env -i HOME="$home" PATH=/usr/bin:/bin bash -c 'source "$1"' _ "$BASHRC" 2>&1)
+  [[ $out == *OMP_OK* && $out != *"not found"* ]] || fail "${FUNCNAME[0]}" "oh-my-posh not found from .bashrc: $out"
+}
+
+test_ohmyposh_block_silent_when_binary_missing() {
+  new_env
+  : > "$BASHRC"
+  run_module 50-ohmyposh.sh 'have() { [[ $1 == oh-my-posh ]] || command -v "$1" >/dev/null; }; export XDG_CONFIG_HOME=$(mktemp -d); mkdir -p $XDG_CONFIG_HOME/oh-my-posh; touch $XDG_CONFIG_HOME/oh-my-posh/hunk.omp.json' >/dev/null
+  local out
+  out=$(env -i HOME="$(mktemp -d)" PATH=/usr/bin:/bin bash -c 'source "$1"' _ "$BASHRC" 2>&1)
+  [[ -z $out ]] || fail "${FUNCNAME[0]}" "output when oh-my-posh is missing: $out"
+}
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done
 if [[ $FAILURES -gt 0 ]]; then echo "test_modules: $FAILURES failure(s)" >&2; exit 1; fi
 echo "test_modules: OK"

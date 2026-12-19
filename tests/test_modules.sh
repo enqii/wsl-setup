@@ -72,6 +72,29 @@ test_ohmyposh_block_and_idempotent() {
   [[ ! -s $CALLS ]] || fail "${FUNCNAME[0]}" "unnötige Downloads: $(cat "$CALLS")"
 }
 
+git_stubs='have() { [[ $1 == gh ]] || command -v "$1" >/dev/null; }; gh() { return 0; }; ssh-keygen() { echo "ssh-keygen $*" >> "$CALLS"; mkdir -p "$HOME/.ssh"; touch "$HOME/.ssh/id_ed25519" "$HOME/.ssh/id_ed25519.pub"; }'
+
+test_git_configures_when_unset() {
+  new_env
+  local home; home="$(mktemp -d)"
+  out=$(printf 'Max Muster\nmax@example.org\n' | HOME="$home" GIT_CONFIG_GLOBAL="$home/gitconfig" run_module 20-git.sh "$git_stubs")
+  [[ "$(git config --file "$home/gitconfig" user.name)" == "Max Muster" ]] || fail "${FUNCNAME[0]}" "user.name fehlt: $out"
+  [[ "$(git config --file "$home/gitconfig" user.email)" == "max@example.org" ]] || fail "${FUNCNAME[0]}" "user.email fehlt"
+  [[ "$(git config --file "$home/gitconfig" init.defaultBranch)" == "main" ]] || fail "${FUNCNAME[0]}" "defaultBranch fehlt"
+  grep -q 'ssh-keygen -t ed25519' "$CALLS" || fail "${FUNCNAME[0]}" "kein SSH-Key erzeugt"
+}
+
+test_git_skips_when_configured() {
+  new_env
+  local home; home="$(mktemp -d)"
+  mkdir -p "$home/.ssh"; touch "$home/.ssh/id_ed25519"
+  printf '[user]\n\tname = A\n\temail = a@b.c\n[init]\n\tdefaultBranch = main\n' > "$home/gitconfig"
+  local before; before=$(sha256sum < "$home/gitconfig")
+  HOME="$home" GIT_CONFIG_GLOBAL="$home/gitconfig" run_module 20-git.sh "$git_stubs" < /dev/null >/dev/null
+  [[ $(sha256sum < "$home/gitconfig") == "$before" ]] || fail "${FUNCNAME[0]}" "gitconfig verändert"
+  if grep -q ssh-keygen "$CALLS"; then fail "${FUNCNAME[0]}" "SSH-Key trotz vorhandenem Key erzeugt"; fi
+}
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done
 if [[ $FAILURES -gt 0 ]]; then echo "test_modules: $FAILURES Fehler" >&2; exit 1; fi
 echo "test_modules: OK"

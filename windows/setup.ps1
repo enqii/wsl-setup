@@ -29,10 +29,19 @@ function Update-SessionPath {
     $env:Path = "$machine;$user"
 }
 
+# Ruft ein natives Programm auf, ohne dass stderr-Ausgaben unter
+# Windows PowerShell 5.1 (ErrorActionPreference=Stop) zum Abbruch fuehren.
+# $LASTEXITCODE bleibt erhalten.
+function Invoke-Quiet {
+    param([Parameter(Mandatory)][string]$Exe, [string[]]$ArgList = @())
+    $ErrorActionPreference = 'Continue'
+    & $Exe @ArgList 2>$null
+}
+
 function Test-PackageInstalled {
     param([Parameter(Mandatory)][string]$Id, [string]$Command)
     if ($Command -and (Get-Command $Command -ErrorAction SilentlyContinue)) { return $true }
-    $null = winget list --id $Id -e --accept-source-agreements 2>&1
+    $null = Invoke-Quiet winget @('list', '--id', $Id, '-e', '--accept-source-agreements')
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -113,7 +122,7 @@ function Set-TerminalDefaults {
 }
 
 function Get-WslDistros {
-    $out = wsl.exe -l -q 2>$null
+    $out = Invoke-Quiet wsl.exe @('-l', '-q')
     if ($LASTEXITCODE -ne 0) { return @() }
     # wsl.exe gibt UTF-16 aus; Nullbytes entfernen
     @($out | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
@@ -124,8 +133,14 @@ function Install-Ubuntu {
         Write-Ok "WSL-Distro $Distro bereits vorhanden - uebersprungen"
         return $true
     }
-    Write-Step "Installiere WSL + $Distro (Linux-Benutzername und Passwort werden abgefragt)"
+    Write-Step "Installiere WSL + $Distro"
+    Write-Host '    Ubuntu fragt gleich nach Linux-Benutzername und Passwort.'
+    Write-Host '    Landest du danach in einer Ubuntu-Shell: "exit" eingeben, dann geht es hier weiter.' -ForegroundColor Yellow
     wsl.exe --install -d $Distro
+    # 3010 = Erfolg, Neustart erforderlich
+    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
+        throw "wsl --install fehlgeschlagen (Exit $LASTEXITCODE). Ausgabe oben pruefen (z. B. Virtualisierung im BIOS)."
+    }
     if ((Get-WslDistros) -notcontains $Distro) {
         Write-Warn 'WSL braucht vermutlich einen Neustart. Bitte neu starten und dieses Skript erneut ausfuehren.'
         return $false

@@ -75,5 +75,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:WSL_SETUP_NO_M
 Assert ($LASTEXITCODE -eq 0) 'merge from 5.1: Exit-Code'
 Assert ((Test-Path $path) -and ((Get-Content -Raw $path | ConvertFrom-Json).profiles.defaults.opacity -eq 22)) 'merge from 5.1: Werte fehlen'
 
+# native stderr under 5.1 (Invoke-Quiet)
+$setup = (Resolve-Path $SetupPath).ProviderPath
+$probe = "`$ErrorActionPreference='Stop'; `$env:WSL_SETUP_NO_MAIN='1'; . '$setup'; " +
+         "`$o = Invoke-Quiet cmd @('/c','echo out& echo err 1>&2& exit 3'); " +
+         "if (`$LASTEXITCODE -eq 3 -and (`$o -join '').Trim() -eq 'out') { 'PASS' } else { 'BAD ' + `$LASTEXITCODE + ' ' + `$o }"
+$r = powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $probe 2>&1
+Assert (($r -join ' ') -match 'PASS') "native stderr under 5.1: $r"
+
+# wsl install failure is reported, not mistaken for reboot
+function wsl.exe { $global:LASTEXITCODE = 1 }
+$threw = $false
+try { Install-Ubuntu | Out-Null } catch { $threw = $_.Exception.Message -match 'fehlgeschlagen' }
+Assert $threw 'wsl install failure: kein Fehler gemeldet'
+
+# wsl install success without distro -> reboot needed ($false)
+function wsl.exe { $global:LASTEXITCODE = 0 }
+Assert ((Install-Ubuntu) -eq $false) 'wsl install reboot: nicht als Neustart erkannt'
+Remove-Item function:wsl.exe
+
 if ($script:Failures -gt 0) { Write-Host "Test-Setup: $($script:Failures) Fehler" -ForegroundColor Red; exit 1 }
 Write-Host 'Test-Setup: OK'

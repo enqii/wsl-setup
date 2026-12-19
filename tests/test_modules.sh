@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # Stub-/Modulcode wird bewusst erst später ausgewertet
 # Tests für Module mit Stubs statt echter Installer.
 set -euo pipefail
 
@@ -93,6 +94,24 @@ test_git_skips_when_configured() {
   HOME="$home" GIT_CONFIG_GLOBAL="$home/gitconfig" run_module 20-git.sh "$git_stubs" < /dev/null >/dev/null
   [[ $(sha256sum < "$home/gitconfig") == "$before" ]] || fail "${FUNCNAME[0]}" "gitconfig verändert"
   if grep -q ssh-keygen "$CALLS"; then fail "${FUNCNAME[0]}" "SSH-Key trotz vorhandenem Key erzeugt"; fi
+}
+
+test_ohmyposh_skips_unmanaged_init() {
+  new_env
+  printf 'eval "$(oh-my-posh init bash --config ~/x.omp.json)"\n' > "$BASHRC"
+  local before out; before=$(sha256sum < "$BASHRC")
+  out=$(run_module 50-ohmyposh.sh 'have() { [[ $1 == oh-my-posh ]] || command -v "$1" >/dev/null; }; export XDG_CONFIG_HOME=$(mktemp -d); mkdir -p $XDG_CONFIG_HOME/oh-my-posh; touch $XDG_CONFIG_HOME/oh-my-posh/hunk.omp.json')
+  [[ $(sha256sum < "$BASHRC") == "$before" ]] || fail "${FUNCNAME[0]}" ".bashrc verändert: $(cat "$BASHRC")"
+  [[ $out == *übersprungen* ]] || fail "${FUNCNAME[0]}" "keine Skip-Meldung: $out"
+}
+
+test_base_passes_debian_frontend_through_sudo() {
+  new_env
+  run_module 10-base.sh 'sudo() { echo "sudo $*" >> "$CALLS"; }' >/dev/null
+  grep -q apt-get "$CALLS" || { fail "${FUNCNAME[0]}" "keine apt-get-Aufrufe"; return; }
+  if grep apt-get "$CALLS" | grep -v 'DEBIAN_FRONTEND=noninteractive' | grep -q .; then
+    fail "${FUNCNAME[0]}" "apt-get ohne DEBIAN_FRONTEND: $(cat "$CALLS")"
+  fi
 }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done

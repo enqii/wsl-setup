@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # Stub-/Modulcode wird bewusst erst später ausgewertet
 # Tests für setup.sh (Modul-Dispatcher) mit Attrappen-Modulen.
 set -euo pipefail
 

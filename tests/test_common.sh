@@ -51,6 +51,7 @@ test_other_content_preserved() {
 
 test_special_chars_literal() {
   new_bashrc
+  # shellcheck disable=SC2016
   local content='eval "$(fnm env)" a/b & c\d'
   bashrc_block x "$content"
   grep -qxF "$content" "$BASHRC" || fail "${FUNCNAME[0]}" "Inhalt nicht wörtlich: $(cat "$BASHRC")"
@@ -78,7 +79,26 @@ test_have() {
 }
 
 test_local_bin_in_path() {
-  [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || fail "${FUNCNAME[0]}" "~/.local/bin fehlt im PATH"
+  [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || fail "${FUNCNAME[0]}" "\$HOME/.local/bin fehlt im PATH"
+}
+
+test_missing_end_marker_dies() {
+  new_bashrc
+  printf 'a\n# >>> wsl-setup:x >>>\nold\nimportant user line\nalias ll=ls\n' > "$BASHRC"
+  local before; before=$(sha256sum < "$BASHRC")
+  if (bashrc_block x "new") 2>/dev/null; then fail "${FUNCNAME[0]}" "kein Fehler bei fehlender End-Markierung"; fi
+  [[ $(sha256sum < "$BASHRC") == "$before" ]] || fail "${FUNCNAME[0]}" "Datei verändert: $(cat "$BASHRC")"
+}
+
+test_have_ignores_windows_paths() {
+  command -v powershell.exe >/dev/null 2>&1 || return 0   # nur unter WSL prüfbar
+  local wintemp dir
+  # shellcheck disable=SC2016  # PowerShell-Ausdruck
+  wintemp="$(wslpath "$(powershell.exe -NoProfile -Command '$env:TEMP' | tr -d '\r')")"
+  dir="$wintemp/wsl-setup-have-$$"
+  mkdir -p "$dir" && printf '#!/bin/sh\n' > "$dir/fakecmd-wslsetup" && chmod +x "$dir/fakecmd-wslsetup"
+  if PATH="$PATH:$dir" have fakecmd-wslsetup; then fail "${FUNCNAME[0]}" "Windows-Pfad als vorhanden erkannt"; fi
+  rm -f "$dir/fakecmd-wslsetup" && rmdir "$dir"
 }
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do "$t"; done

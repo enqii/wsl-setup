@@ -12,7 +12,14 @@ ok()   { printf '%s✓%s %s\n' "$_c_green" "$_c_off" "$*" >&2; }
 warn() { printf '%s!%s %s\n' "$_c_yellow" "$_c_off" "$*" >&2; }
 die()  { printf '%s✗%s %s\n' "$_c_red" "$_c_off" "$*" >&2; exit 1; }
 
-have() { command -v "$1" >/dev/null 2>&1; }
+# have <cmd> – Exit 0, wenn der Befehl im Linux-PATH liegt. Windows-Programme
+# unter /mnt/* (WSL-Interop) zählen nicht, sonst würde z. B. ein unter Windows
+# per npm installiertes claude die Linux-Installation verhindern.
+have() {
+  local p
+  p="$(command -v "$1" 2>/dev/null)" || return 1
+  [[ $p != /mnt/* ]]
+}
 
 _bashrc() { printf '%s' "${BASHRC:-$HOME/.bashrc}"; }
 
@@ -32,6 +39,10 @@ bashrc_block() {
   start="# >>> wsl-setup:$name >>>"
   end="# <<< wsl-setup:$name <<<"
   touch "$file"
+
+  if grep -qxF "$start" "$file" && ! awk -v s="$start" -v e="$end" '$0==s{p=1} p&&$0==e{f=1} END{exit !f}' "$file"; then
+    die "$file: Markierung '$start' ohne '$end' – bitte von Hand reparieren, nichts verändert."
+  fi
 
   local wanted
   wanted="$(printf '%s\n%s\n%s' "$start" "$content" "$end")"

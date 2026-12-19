@@ -20,5 +20,10 @@ else
   curl -fsSL -o "$theme" https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/hunk.omp.json
 fi
 
-# shellcheck disable=SC2016
-bashrc_block ohmyposh 'eval "$(oh-my-posh init bash --config "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-posh/hunk.omp.json")"'
+bashrc_file="${BASHRC:-$HOME/.bashrc}"
+if ! bashrc_has_block ohmyposh && [[ -f $bashrc_file ]] && grep -qF 'oh-my-posh init' "$bashrc_file"; then
+  warn "Oh My Posh ist bereits in ~/.bashrc eingerichtet – übersprungen"
+else
+  # shellcheck disable=SC2016
+  bashrc_block ohmyposh 'eval "$(oh-my-posh init bash --config "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-posh/hunk.omp.json")"'
+fi

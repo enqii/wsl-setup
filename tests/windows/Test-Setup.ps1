@@ -1,0 +1,79 @@
+# Tests fuer windows/setup.ps1. Aufruf: pwsh -NoProfile -ExecutionPolicy Bypass -File Test-Setup.ps1
+$ErrorActionPreference = 'Stop'
+$env:WSL_SETUP_NO_MAIN = '1'
+$SetupPath = Join-Path $PSScriptRoot '..\..\windows\setup.ps1'
+. $SetupPath
+
+$script:Failures = 0
+function Assert($Condition, $Message) {
+    if (-not $Condition) { Write-Host "FAIL: $Message" -ForegroundColor Red; $script:Failures++ }
+}
+function New-TempDir { $d = Join-Path $env:TEMP ("wsl-setup-test-" + [guid]::NewGuid()); New-Item -ItemType Directory $d | Out-Null; $d }
+
+# settings missing
+$dir = New-TempDir
+$path = Join-Path $dir 'LocalState\settings.json'
+Set-TerminalDefaults -Path $path
+Assert (Test-Path $path) 'settings missing: Datei wurde nicht angelegt'
+if (Test-Path $path) {
+    $s = Get-Content -Raw $path | ConvertFrom-Json
+    Assert ($s.profiles.defaults.font.face -eq 'MesloLGL Nerd Font') 'settings missing: font.face'
+    Assert ($s.profiles.defaults.font.weight -eq 'semi-bold') 'settings missing: font.weight'
+    Assert ($s.profiles.defaults.colorScheme -eq 'Dimidium') 'settings missing: colorScheme'
+    Assert ($s.profiles.defaults.cursorShape -eq 'vintage') 'settings missing: cursorShape'
+    Assert ($s.profiles.defaults.opacity -eq 22) 'settings missing: opacity'
+    Assert ($s.profiles.defaults.useAcrylic -eq $true) 'settings missing: useAcrylic'
+}
+
+# settings preserved
+$dir = New-TempDir
+$path = Join-Path $dir 'settings.json'
+@'
+{
+    // Kommentar
+    "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
+    "profiles": {
+        "defaults": { "historySize": 9000 },
+        "list": [
+            { "guid": "{574e775e-4f2a-5b96-ac1e-a2962a402336}", "name": "PowerShell" },
+            { "guid": "{37e82b7f-3205-5f3c-a1b1-8031345374c3}", "name": "Ubuntu" }
+        ]
+    }
+}
+'@ | Set-Content -Path $path -Encoding utf8
+Set-TerminalDefaults -Path $path
+$s = Get-Content -Raw $path | ConvertFrom-Json
+Assert ($s.defaultProfile -eq '{574e775e-4f2a-5b96-ac1e-a2962a402336}') 'settings preserved: defaultProfile'
+Assert ($s.profiles.list.Count -eq 2) 'settings preserved: Profile'
+Assert ($s.profiles.defaults.historySize -eq 9000) 'settings preserved: historySize'
+Assert ($s.profiles.defaults.font.face -eq 'MesloLGL Nerd Font') 'settings preserved: font.face'
+Assert (@(Get-ChildItem $dir -Filter 'settings.json.bak-*').Count -ge 1) 'settings preserved: kein Backup'
+
+# idempotent
+$first = Get-Content -Raw $path
+Set-TerminalDefaults -Path $path
+Assert ((Get-Content -Raw $path) -eq $first) 'idempotent: Inhalt veraendert'
+
+# package via command
+Assert (Test-PackageInstalled -Id 'Does.Not.Exist.WslSetup' -Command 'pwsh') 'package via command: pwsh nicht erkannt'
+Assert (-not (Test-PackageInstalled -Id 'Does.Not.Exist.WslSetup' -Command 'nope-xyz-wslsetup')) 'package via command: falscher Treffer'
+
+# ascii only
+$bytes = [IO.File]::ReadAllBytes((Resolve-Path $SetupPath).ProviderPath)
+Assert (-not ($bytes | Where-Object { $_ -gt 127 })) 'ascii only: setup.ps1 enthaelt Nicht-ASCII-Zeichen'
+
+# parses in 5.1
+$code = "[scriptblock]::Create([IO.File]::ReadAllText('$((Resolve-Path $SetupPath).ProviderPath)')) | Out-Null"
+powershell.exe -NoProfile -Command $code
+Assert ($LASTEXITCODE -eq 0) 'parses in 5.1: Parserfehler'
+
+# merge from 5.1 (Uebergabe an pwsh)
+$dir = New-TempDir
+$path = Join-Path $dir 'settings.json'
+$setup = (Resolve-Path $SetupPath).ProviderPath
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "`$env:WSL_SETUP_NO_MAIN='1'; . '$setup'; Set-TerminalDefaults -Path '$path'" | Out-Null
+Assert ($LASTEXITCODE -eq 0) 'merge from 5.1: Exit-Code'
+Assert ((Test-Path $path) -and ((Get-Content -Raw $path | ConvertFrom-Json).profiles.defaults.opacity -eq 22)) 'merge from 5.1: Werte fehlen'
+
+if ($script:Failures -gt 0) { Write-Host "Test-Setup: $($script:Failures) Fehler" -ForegroundColor Red; exit 1 }
+Write-Host 'Test-Setup: OK'

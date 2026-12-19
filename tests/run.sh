@@ -10,6 +10,12 @@ for t in tests/test_*.sh; do
   bash "$t" || status=1
 done
 
+if command -v pwsh.exe >/dev/null 2>&1; then
+  pwsh.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w tests/windows/Test-Setup.ps1)" || status=1
+else
+  echo "WARNUNG: pwsh.exe nicht gefunden – Windows-Tests übersprungen" >&2
+fi
+
 if command -v shellcheck >/dev/null 2>&1; then
   files=(setup.sh lib/*.sh modules/*.sh tests/*.sh)
   existing=()
